@@ -501,7 +501,7 @@ export function App() {
       {/* Floating AI Voice Assistant Quick-Mic Button (Every Screen!) */}
       <button
         onClick={openVoiceGeneral}
-        className="fixed right-4 bottom-20 xl:bottom-6 xl:right-6 z-30 w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-emerald-600 text-white shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform ring-4 ring-white/80 no-print"
+        className="fixed right-4 bottom-24 xl:bottom-6 xl:right-6 z-30 w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-emerald-600 text-white shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform ring-4 ring-white/80 no-print"
         title={t('voice_cta')}
         aria-label="Open AI Voice Assistant"
       >

@@ -111,7 +111,7 @@ const NATIVE_PACKS: Record<string, Partial<typeof EN_STRINGS>> = {
     brand_sub: 'இந்தியா · 22 மொழிகள்',
     nav_home: 'முகப்பு',
     nav_portal: 'தளம்',
-    nav_upcoming: 'வரும் திட்டம்',
+    nav_upcoming: 'வரும்',
     nav_funds: 'நிதி',
     nav_ai: 'AI தேடல்',
     nav_sim: 'கணிப்பு',
