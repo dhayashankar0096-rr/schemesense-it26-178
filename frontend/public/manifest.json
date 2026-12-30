@@ -1,0 +1,65 @@
+{
+  "id": "/?source=pwa",
+  "name": "SchemeSense — Indian Gov Scheme & Fund Discovery",
+  "short_name": "SchemeSense",
+  "description": "Persona-driven Government Scheme Eligibility, Upcoming Budget 2026-27 Launches & Fund Allocations for Students, Farmers & Citizens (IT26-178).",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "background_color": "#F8F7F4",
+  "theme_color": "#0B1220",
+  "orientation": "portrait-primary",
+  "lang": "en-IN",
+  "categories": ["government", "finance", "education", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Student Portal",
+      "short_name": "Student",
+      "description": "Scholarships, education loans & youth grants",
+      "url": "/?persona=student",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Agriculture Portal",
+      "short_name": "Farmer",
+      "description": "PM-KISAN, crop insurance, solar & KCC",
+      "url": "/?persona=farmer",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Upcoming Schemes",
+      "short_name": "Upcoming",
+      "description": "Budget 2026-27 pipeline launches",
+      "url": "/?view=upcoming",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Funds & Budget",
+      "short_name": "Funds",
+      "description": "FY 2026-27 allocations & funding ratios",
+      "url": "/?view=funds",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

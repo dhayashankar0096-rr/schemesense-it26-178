@@ -1,0 +1,549 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertCircle, Loader2, X } from 'lucide-react'
+import type {
+  AppView,
+  BookmarkRecord,
+  DemoProfile,
+  DiscoveryResponse,
+  EvaluatedSchemeItem,
+  MySchemeCategory,
+  NLPAnalyzeResponse,
+  PersonaDef,
+  PersonaId,
+  ReferencePortal,
+  Scheme,
+} from './types'
+import { api } from './lib/api'
+import { DEFAULT_PROFILE_BY_PERSONA, getOrCreateProfileId } from './lib/format'
+import { Navbar } from './components/Navbar'
+import { InstallGuideModal, usePWAInstall } from './components/InstallAppControl'
+import { PersonaIcon } from './components/PersonaIcon'
+import { SchemeDetailDrawer } from './components/SchemeDetailDrawer'
+import { HomePage } from './pages/HomePage'
+import { PersonaPortalPage } from './pages/PersonaPortalPage'
+import { UpcomingPage } from './pages/UpcomingPage'
+import { FundsPage } from './pages/FundsPage'
+import { AssistantPage } from './pages/AssistantPage'
+import { SimulatorPage } from './pages/SimulatorPage'
+import { SavedPage } from './pages/SavedPage'
+import { AnalyticsPage } from './pages/AnalyticsPage'
+
+export function App() {
+  const [profileId] = useState<string>(() => getOrCreateProfileId())
+  const [bootLoading, setBootLoading] = useState(true)
+  const [bootError, setBootError] = useState<string | null>(null)
+
+  const [personas, setPersonas] = useState<PersonaDef[]>([])
+  const [demoProfiles, setDemoProfiles] = useState<DemoProfile[]>([])
+  const [myschemeCategories, setMyschemeCategories] = useState<MySchemeCategory[]>([])
+  const [referencePortals, setReferencePortals] = useState<ReferencePortal[]>([])
+  const [allSchemes, setAllSchemes] = useState<Scheme[]>([])
+  const [upcomingSchemes, setUpcomingSchemes] = useState<Scheme[]>([])
+  const [totalAnnualBudgetCr, setTotalAnnualBudgetCr] = useState(0)
+  const [dbDialect, setDbDialect] = useState('sqlite')
+  const [nlpEngine, setNlpEngine] = useState('TF-IDF + NER')
+
+  const [activeView, setActiveView] = useState<AppView>('home')
+  const [activePersonaId, setActivePersonaId] = useState<Exclude<PersonaId, 'all'>>('student')
+  const [profilesByPersona, setProfilesByPersona] = useState<Record<string, Record<string, any>>>(() => {
+    try {
+      const cached = localStorage.getItem('schemesense_profiles_v2')
+      return cached ? { ...DEFAULT_PROFILE_BY_PERSONA, ...JSON.parse(cached) } : DEFAULT_PROFILE_BY_PERSONA
+    } catch {
+      return DEFAULT_PROFILE_BY_PERSONA
+    }
+  })
+  const [includeCrossPersona, setIncludeCrossPersona] = useState(false)
+
+  const [discovery, setDiscovery] = useState<DiscoveryResponse | null>(null)
+  const [discoverLoading, setDiscoverLoading] = useState(false)
+
+  const [nlpResult, setNlpResult] = useState<NLPAnalyzeResponse | null>(null)
+  const [nlpLoading, setNlpLoading] = useState(false)
+
+  const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>([])
+  const [compareSlugs, setCompareSlugs] = useState<string[]>([])
+  const [selectedItem, setSelectedItem] = useState<EvaluatedSchemeItem | null>(null)
+  const [switcherOpen, setSwitcherOpen] = useState(false)
+  const [installModalOpen, setInstallModalOpen] = useState(false)
+  const pwa = usePWAInstall()
+
+  // Handle PWA Home-Screen shortcut query params (e.g. /?persona=farmer or /?view=upcoming)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const pParam = params.get('persona') as Exclude<PersonaId, 'all'> | null
+    const vParam = params.get('view') as AppView | null
+    if (pParam && DEFAULT_PROFILE_BY_PERSONA[pParam]) {
+      setActivePersonaId(pParam)
+      setActiveView('portal')
+    } else if (vParam && ['home', 'portal', 'upcoming', 'funds', 'assistant', 'simulator', 'saved', 'analytics'].includes(vParam)) {
+      setActiveView(vParam)
+    }
+  }, [])
+
+  const handleOpenInstall = async () => {
+    if (pwa.canNativeInstall) {
+      const outcome = await pwa.triggerInstall()
+      if (outcome !== 'manual') return
+    }
+    setInstallModalOpen(true)
+  }
+
+  // Initial boot load
+  useEffect(() => {
+    Promise.all([
+      api.health(),
+      api.getPersonas(),
+      api.getSchemes(),
+      api.getUpcoming(),
+      api.getFundsSummary(),
+      api.getBookmarks(profileId),
+    ])
+      .then(([healthRes, pRes, sRes, uRes, fRes, bRes]) => {
+        setDbDialect(healthRes.database)
+        setNlpEngine(healthRes.nlp_engine)
+        setPersonas(pRes.personas)
+        setDemoProfiles(pRes.demo_profiles)
+        setMyschemeCategories(pRes.myscheme_categories || [])
+        setReferencePortals(pRes.reference_portals || [])
+        setAllSchemes(sRes.schemes)
+        setUpcomingSchemes(uRes.schemes)
+        setTotalAnnualBudgetCr(fRes.total_annual_budget_cr || 0)
+        setBookmarks(bRes.bookmarks)
+      })
+      .catch((err) => {
+        setBootError(err.message || 'Failed to connect to SchemeSense backend')
+      })
+      .finally(() => setBootLoading(false))
+  }, [profileId])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('schemesense_profiles_v2', JSON.stringify(profilesByPersona))
+    } catch {}
+  }, [profilesByPersona])
+
+  const activePersona = useMemo(
+    () => personas.find((p) => p.id === activePersonaId) || personas[0] || null,
+    [personas, activePersonaId]
+  )
+
+  const currentProfile = useMemo(
+    () => profilesByPersona[activePersonaId] || DEFAULT_PROFILE_BY_PERSONA[activePersonaId] || {},
+    [profilesByPersona, activePersonaId]
+  )
+
+  const refreshDiscovery = useCallback(
+    (personaId: string, prof: Record<string, any>, cross: boolean, logSession = false) => {
+      setDiscoverLoading(true)
+      api
+        .discover({ persona: personaId, profile: prof, include_cross_persona: cross, log_session: logSession })
+        .then(setDiscovery)
+        .catch(() => {})
+        .finally(() => setDiscoverLoading(false))
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (bootLoading || !activePersona) return
+    const timer = setTimeout(() => {
+      refreshDiscovery(activePersonaId, currentProfile, includeCrossPersona, false)
+    }, 180)
+    return () => clearTimeout(timer)
+  }, [bootLoading, activePersona, activePersonaId, currentProfile, includeCrossPersona, refreshDiscovery])
+
+  const savedSlugs = useMemo(() => new Set(bookmarks.map((b) => b.scheme_slug)), [bookmarks])
+
+  const handleSelectPersona = (id: Exclude<PersonaId, 'all'>) => {
+    setActivePersonaId(id)
+    setActiveView('portal')
+    setCompareSlugs([])
+    setSwitcherOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleUpdateField = (key: string, value: any) => {
+    setProfilesByPersona((prev) => ({
+      ...prev,
+      [activePersonaId]: {
+        ...(prev[activePersonaId] || DEFAULT_PROFILE_BY_PERSONA[activePersonaId]),
+        [key]: value,
+      },
+    }))
+  }
+
+  const handleSaveProfile = async () => {
+    await api
+      .saveProfile({
+        id: profileId,
+        display_name: `Citizen (${activePersona?.short_label || activePersonaId})`,
+        persona: activePersonaId,
+        state: currentProfile.state,
+        attributes: currentProfile,
+      })
+      .catch(() => {})
+  }
+
+  const handleRunNLP = async (query: string) => {
+    setActiveView('assistant')
+    setNlpLoading(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    try {
+      const res = await api.analyzeNLP({ query, existing_profile: {} })
+      setNlpResult(res)
+      if (res.detected_persona && res.detected_persona !== 'all') {
+        const pid = res.detected_persona as Exclude<PersonaId, 'all'>
+        if (DEFAULT_PROFILE_BY_PERSONA[pid]) {
+          setActivePersonaId(pid)
+          setProfilesByPersona((prev) => ({
+            ...prev,
+            [pid]: {
+              ...(DEFAULT_PROFILE_BY_PERSONA[pid] || {}),
+              ...res.merged_profile,
+            },
+          }))
+        }
+      }
+    } finally {
+      setNlpLoading(false)
+    }
+  }
+
+  const handleLoadDemo = (demo: DemoProfile) => {
+    setActivePersonaId(demo.persona)
+    setProfilesByPersona((prev) => ({
+      ...prev,
+      [demo.persona]: { ...demo.attributes },
+    }))
+    setCompareSlugs([])
+    setActiveView('portal')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleToggleSave = async (slug: string) => {
+    const existing = bookmarks.find((b) => b.scheme_slug === slug)
+    if (existing) {
+      await api.deleteBookmark(existing.id).catch(() => {})
+      setBookmarks((prev) => prev.filter((b) => b.id !== existing.id))
+    } else {
+      await api.addBookmark({ profile_id: profileId, scheme_slug: slug, status: 'saved', checked_documents: [] })
+      const fresh = await api.getBookmarks(profileId)
+      setBookmarks(fresh.bookmarks)
+    }
+  }
+
+  const handleToggleDoc = async (slug: string, doc: string) => {
+    const existing = bookmarks.find((b) => b.scheme_slug === slug)
+    if (!existing) {
+      await api.addBookmark({
+        profile_id: profileId,
+        scheme_slug: slug,
+        status: 'collecting_docs',
+        checked_documents: [doc],
+      })
+      const fresh = await api.getBookmarks(profileId)
+      setBookmarks(fresh.bookmarks)
+      return
+    }
+    const nextDocs = existing.checked_documents.includes(doc)
+      ? existing.checked_documents.filter((d) => d !== doc)
+      : [...existing.checked_documents, doc]
+    const nextStatus = nextDocs.length > 0 && existing.status === 'saved' ? 'collecting_docs' : existing.status
+    await api.updateBookmark(existing.id, { checked_documents: nextDocs, status: nextStatus })
+    setBookmarks((prev) =>
+      prev.map((b) => (b.id === existing.id ? { ...b, checked_documents: nextDocs, status: nextStatus } : b))
+    )
+  }
+
+  const handleUpdateBookmarkStatus = async (id: string, status: BookmarkRecord['status']) => {
+    await api.updateBookmark(id, { status })
+    setBookmarks((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)))
+  }
+
+  const handleDeleteBookmark = async (id: string) => {
+    await api.deleteBookmark(id)
+    setBookmarks((prev) => prev.filter((b) => b.id !== id))
+  }
+
+  const handleToggleCompare = (slug: string) => {
+    setCompareSlugs((prev) => {
+      if (prev.includes(slug)) return prev.filter((s) => s !== slug)
+      if (prev.length >= 4) return [...prev.slice(1), slug]
+      return [...prev, slug]
+    })
+  }
+
+  const handleOpenBySlug = async (slug: string) => {
+    const foundInDisc = [
+      ...(discovery?.eligible || []),
+      ...(discovery?.almost_eligible || []),
+      ...(discovery?.ineligible || []),
+    ].find((i) => i.scheme.slug === slug)
+    if (foundInDisc) {
+      setSelectedItem(foundInDisc)
+      return
+    }
+    const scheme = allSchemes.find((s) => s.slug === slug)
+    if (!scheme) return
+    const res = await api.discover({
+      persona: scheme.primary_persona,
+      profile: profilesByPersona[scheme.primary_persona] || DEFAULT_PROFILE_BY_PERSONA[scheme.primary_persona] || {},
+      log_session: false,
+    })
+    const matched = [...res.eligible, ...res.almost_eligible, ...res.ineligible].find(
+      (i) => i.scheme.slug === slug
+    )
+    if (matched) setSelectedItem(matched)
+  }
+
+  if (bootLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F7F8FA] text-slate-600 p-6">
+        <Loader2 className="w-9 h-9 animate-spin text-blue-600 mb-3" />
+        <p className="font-display font-bold text-lg text-slate-900">Loading SchemeSense (IT26-178)...</p>
+        <p className="text-xs text-slate-500 mt-1">Syncing DFS, India.gov.in, myScheme &amp; FY 2026–27 Fund Data</p>
+      </div>
+    )
+  }
+
+  if (bootError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA] p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-rose-200 p-7 text-center shadow-card">
+          <AlertCircle className="w-10 h-10 text-rose-500 mx-auto mb-3" />
+          <h1 className="font-display font-bold text-lg text-slate-900">Backend Unavailable</h1>
+          <p className="text-xs text-slate-600 mt-2 leading-relaxed">{bootError}</p>
+          <p className="text-[11px] text-slate-500 mt-3 bg-slate-50 rounded-xl p-3 font-mono text-left">
+            Run: uvicorn app.main:app --reload --port 8010
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
+          >
+            Retry Connection
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const selectedBookmarkDocs =
+    selectedItem ? bookmarks.find((b) => b.scheme_slug === selectedItem.scheme.slug)?.checked_documents || [] : []
+  const selectedAccent =
+    selectedItem
+      ? personas.find((p) => p.id === selectedItem.scheme.primary_persona)?.accent || activePersona?.accent || '#2563EB'
+      : activePersona?.accent || '#2563EB'
+
+  return (
+    <div className="min-h-screen text-slate-900 flex flex-col">
+      <Navbar
+        activeView={activeView}
+        onChangeView={(v) => {
+          setActiveView(v)
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+        activePersona={activePersona}
+        savedCount={bookmarks.length}
+        compareCount={compareSlugs.length}
+        upcomingCount={upcomingSchemes.length}
+        showInstallButton={!pwa.isInstalled}
+        onOpenInstall={handleOpenInstall}
+        onOpenSwitcher={() => setSwitcherOpen(true)}
+      />
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 pb-24 lg:pb-10">
+        {activeView === 'home' && (
+          <HomePage
+            personas={personas}
+            demoProfiles={demoProfiles}
+            myschemeCategories={myschemeCategories}
+            referencePortals={referencePortals}
+            totalSchemes={allSchemes.length}
+            upcomingCount={upcomingSchemes.length}
+            totalAnnualBudgetCr={totalAnnualBudgetCr}
+            dbDialect={dbDialect}
+            nlpEngine={nlpEngine}
+            showInstallButton={!pwa.isInstalled}
+            isSecure={pwa.isSecure}
+            onOpenInstall={handleOpenInstall}
+            onSelectPersona={handleSelectPersona}
+            onRunNLP={handleRunNLP}
+            onLoadDemo={handleLoadDemo}
+            onGoUpcoming={() => {
+              setActiveView('upcoming')
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onGoFunds={() => {
+              setActiveView('funds')
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+          />
+        )}
+
+        {activeView === 'portal' && activePersona && (
+          <PersonaPortalPage
+            persona={activePersona}
+            allPersonas={personas}
+            profile={currentProfile}
+            discovery={discovery}
+            loading={discoverLoading}
+            savedSlugs={savedSlugs}
+            compareSlugs={compareSlugs}
+            includeCrossPersona={includeCrossPersona}
+            onSwitchPersona={handleSelectPersona}
+            onUpdateField={handleUpdateField}
+            onToggleCrossPersona={() => setIncludeCrossPersona((v) => !v)}
+            onSaveProfile={handleSaveProfile}
+            onOpenScheme={setSelectedItem}
+            onToggleSave={handleToggleSave}
+            onToggleCompare={handleToggleCompare}
+            onGoCompare={() => setActiveView('simulator')}
+            onGoAssistant={() => setActiveView('assistant')}
+          />
+        )}
+
+        {activeView === 'upcoming' && (
+          <UpcomingPage
+            upcomingSchemes={upcomingSchemes}
+            personas={personas}
+            myschemeCategories={myschemeCategories}
+            savedSlugs={savedSlugs}
+            onOpenBySlug={handleOpenBySlug}
+            onToggleSave={handleToggleSave}
+          />
+        )}
+
+        {activeView === 'funds' && <FundsPage onOpenBySlug={handleOpenBySlug} />}
+
+        {activeView === 'assistant' && (
+          <AssistantPage
+            personas={personas}
+            savedSlugs={savedSlugs}
+            compareSlugs={compareSlugs}
+            lastResult={nlpResult}
+            analyzing={nlpLoading}
+            onAnalyze={handleRunNLP}
+            onOpenPortal={(pid, merged) => {
+              setActivePersonaId(pid)
+              setProfilesByPersona((prev) => ({ ...prev, [pid]: merged }))
+              setActiveView('portal')
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onOpenScheme={setSelectedItem}
+            onToggleSave={handleToggleSave}
+            onToggleCompare={handleToggleCompare}
+          />
+        )}
+
+        {activeView === 'simulator' && activePersona && (
+          <SimulatorPage
+            persona={activePersona}
+            profile={currentProfile}
+            compareSlugs={compareSlugs}
+            allSchemes={allSchemes}
+            onToggleCompare={handleToggleCompare}
+            onClearCompare={() => setCompareSlugs([])}
+            onOpenScheme={setSelectedItem}
+          />
+        )}
+
+        {activeView === 'saved' && (
+          <SavedPage
+            bookmarks={bookmarks}
+            accent={activePersona?.accent || '#2563EB'}
+            onUpdateStatus={handleUpdateBookmarkStatus}
+            onDelete={handleDeleteBookmark}
+            onOpenBySlug={handleOpenBySlug}
+          />
+        )}
+
+        {activeView === 'analytics' && <AnalyticsPage />}
+      </main>
+
+      <footer className="hidden lg:block border-t border-slate-200/80 bg-white no-print">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-slate-500">
+          <span>
+            <strong className="text-slate-700">SchemeSense (IT26-178)</strong> · Ref: financialservices.gov.in · india.gov.in · myscheme.gov.in
+          </span>
+          <span>
+            {allSchemes.length} Enriched Schemes · {upcomingSchemes.length} Upcoming · FY 2026–27 Funds
+          </span>
+        </div>
+      </footer>
+
+      {/* Quick Role Switcher Modal */}
+      {switcherOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-0 sm:p-4">
+          <div className="absolute inset-0" onClick={() => setSwitcherOpen(false)} />
+          <div className="relative z-10 w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl pb-safe">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="font-display font-bold text-lg text-slate-900">Switch Citizen Portal (8 Roles)</h2>
+                <p className="text-xs text-slate-500">All fields, KPIs &amp; schemes adapt strictly to your role</p>
+              </div>
+              <button onClick={() => setSwitcherOpen(false)} className="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[60vh] overflow-y-auto">
+              {personas.map((p) => {
+                const active = p.id === activePersonaId
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => handleSelectPersona(p.id)}
+                    className="flex items-center gap-3 p-3 rounded-2xl border-2 text-left transition-all"
+                    style={{
+                      borderColor: active ? p.accent : '#E2E8F0',
+                      backgroundColor: active ? p.accent_soft : '#ffffff',
+                    }}
+                  >
+                    <div
+                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: p.accent, color: '#ffffff' }}
+                    >
+                      <PersonaIcon name={p.icon} className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-display font-bold text-sm text-slate-900 truncate">
+                        {p.short_label}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {p.scheme_count} schemes
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scheme Detail Slide-Over / Bottom Sheet */}
+      <SchemeDetailDrawer
+        item={selectedItem}
+        profile={selectedItem ? profilesByPersona[selectedItem.scheme.primary_persona] || currentProfile : currentProfile}
+        accent={selectedAccent}
+        isSaved={selectedItem ? savedSlugs.has(selectedItem.scheme.slug) : false}
+        checkedDocs={selectedBookmarkDocs}
+        onClose={() => setSelectedItem(null)}
+        onToggleSave={() => selectedItem && handleToggleSave(selectedItem.scheme.slug)}
+        onToggleDoc={(doc) => selectedItem && handleToggleDoc(selectedItem.scheme.slug, doc)}
+      />
+
+      <InstallGuideModal
+        open={installModalOpen}
+        isIOS={pwa.isIOS}
+        isSecure={pwa.isSecure}
+        canNativeInstall={pwa.canNativeInstall}
+        isInstalled={pwa.isInstalled}
+        onClose={() => setInstallModalOpen(false)}
+        onInstallClick={handleOpenInstall}
+      />
+    </div>
+  )
+}
+
+export default App

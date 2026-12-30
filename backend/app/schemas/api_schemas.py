@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+from typing import Any
+from pydantic import BaseModel, Field
+
+
+class DiscoverRequest(BaseModel):
+    persona: str | None = None
+    profile: dict[str, Any] = Field(default_factory=dict)
+    include_cross_persona: bool = False
+    log_session: bool = True
+
+
+class NLPAnalyzeRequest(BaseModel):
+    query: str = Field(..., min_length=2, max_length=1000)
+    existing_profile: dict[str, Any] = Field(default_factory=dict)
+    include_cross_persona: bool = False
+
+
+class NLPAskRequest(BaseModel):
+    question: str = Field(..., min_length=2, max_length=800)
+    scheme_slug: str | None = None
+    profile: dict[str, Any] = Field(default_factory=dict)
+
+
+class SimulateRequest(BaseModel):
+    persona: str
+    base_profile: dict[str, Any]
+    parameter: str  # annual_income | land_acres | marks_percent | age
+    values: list[Any]
+
+
+class CompareRequest(BaseModel):
+    slugs: list[str] = Field(..., min_length=2, max_length=4)
+    profile: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProfileCreateRequest(BaseModel):
+    id: str | None = None
+    display_name: str = Field(..., min_length=1, max_length=120)
+    email: str | None = None
+    persona: str
+    state: str | None = None
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+
+class BookmarkCreateRequest(BaseModel):
+    profile_id: str
+    scheme_slug: str
+    status: str = "saved"
+    checked_documents: list[str] = Field(default_factory=list)
+    notes: str | None = None
+
+
+class BookmarkUpdateRequest(BaseModel):
+    status: str | None = None
+    checked_documents: list[str] | None = None
+    notes: str | None = None
+
+
+class FeedbackRequest(BaseModel):
+    scheme_slug: str
+    helpful: bool
+    comment: str | None = None
