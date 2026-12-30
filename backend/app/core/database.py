@@ -1,5 +1,7 @@
 import logging
 import os
+import tempfile
+from pathlib import Path
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -16,7 +18,7 @@ class Base(DeclarativeBase):
 def _default_sqlite_path() -> str:
     # Serverless platforms (Vercel) have a read-only project filesystem except /tmp
     if os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
-        return "/tmp/schemesense.db"
+        return (Path(tempfile.gettempdir()) / "schemesense.db").as_posix()
     return (BASE_DIR / "schemesense.db").as_posix()
 
 
