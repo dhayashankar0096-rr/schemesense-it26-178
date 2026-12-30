@@ -192,7 +192,7 @@ export const Navbar: React.FC<Props> = ({
                   setMoreOpen(false)
                   onChangeView(nav.id)
                 }}
-                className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition-all min-h-[48px] ${
+                className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition-all min-h-[48px] focus:outline-none ${
                   isActive ? 'bg-white text-[#0B1220] shadow-sm' : 'text-slate-300 hover:text-white'
                 }`}
               >

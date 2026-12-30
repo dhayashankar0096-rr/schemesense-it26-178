@@ -157,7 +157,7 @@ export const HomePage: React.FC<Props> = ({
             {[
               { label: 'Enriched Schemes', value: `${totalSchemes}`, sub: 'Zero blank fields', color: 'text-sky-300' },
               { label: 'Upcoming Launches', value: `${upcomingCount}`, sub: 'Budget 2026–27', color: 'text-amber-300' },
-              { label: 'Annual Budget', value: formatCrores(totalAnnualBudgetCr).replace(' Crore', ' Cr'), sub: 'FY 2026–27 BE', color: 'text-emerald-300' },
+              { label: 'Annual Budget', value: formatCrores(totalAnnualBudgetCr).replace(' Lakh Cr', 'L Cr').replace(' Crore', ' Cr'), sub: 'FY 2026–27 BE', color: 'text-emerald-300' },
               { label: 'States & UTs', value: '36', sub: '15 myScheme sectors', color: 'text-violet-300' },
             ].map((stat) => (
               <div

@@ -160,7 +160,7 @@ export function App() {
     setActiveView('portal')
     setCompareSlugs([])
     setSwitcherOpen(false)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   const handleUpdateField = (key: string, value: any) => {
@@ -188,7 +188,7 @@ export function App() {
   const handleRunNLP = async (query: string) => {
     setActiveView('assistant')
     setNlpLoading(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: 'auto' })
     try {
       const res = await api.analyzeNLP({ query, existing_profile: {} })
       setNlpResult(res)
@@ -218,7 +218,7 @@ export function App() {
     }))
     setCompareSlugs([])
     setActiveView('portal')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   const handleToggleSave = async (slug: string) => {
@@ -341,7 +341,7 @@ export function App() {
         activeView={activeView}
         onChangeView={(v) => {
           setActiveView(v)
-          window.scrollTo({ top: 0, behavior: 'smooth' })
+          window.scrollTo({ top: 0, behavior: 'auto' })
         }}
         activePersona={activePersona}
         savedCount={bookmarks.length}
@@ -372,11 +372,11 @@ export function App() {
             onLoadDemo={handleLoadDemo}
             onGoUpcoming={() => {
               setActiveView('upcoming')
-              window.scrollTo({ top: 0, behavior: 'smooth' })
+              window.scrollTo({ top: 0, behavior: 'auto' })
             }}
             onGoFunds={() => {
               setActiveView('funds')
-              window.scrollTo({ top: 0, behavior: 'smooth' })
+              window.scrollTo({ top: 0, behavior: 'auto' })
             }}
           />
         )}
@@ -428,7 +428,7 @@ export function App() {
               setActivePersonaId(pid)
               setProfilesByPersona((prev) => ({ ...prev, [pid]: merged }))
               setActiveView('portal')
-              window.scrollTo({ top: 0, behavior: 'smooth' })
+              window.scrollTo({ top: 0, behavior: 'auto' })
             }}
             onOpenScheme={setSelectedItem}
             onToggleSave={handleToggleSave}
