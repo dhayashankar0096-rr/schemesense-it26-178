@@ -1,4 +1,4 @@
-"""Consolidated & fully enriched government schemes seed dataset (IT26-178 v2)."""
+"""Consolidated & fully enriched government schemes seed dataset."""
 
 from app.data_seed.student_schemes import STUDENT_SCHEMES
 from app.data_seed.farmer_schemes import FARMER_SCHEMES

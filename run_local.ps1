@@ -1,4 +1,4 @@
-# One-click local launcher for IT26-178 SchemeSense (Windows PowerShell)
+# One-click local launcher for SchemeSense (Windows PowerShell)
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BackendDir = Join-Path $Root "backend"
 $FrontendDir = Join-Path $Root "frontend"

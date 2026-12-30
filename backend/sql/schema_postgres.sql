@@ -1,5 +1,5 @@
 -- =============================================================================
--- IT26-178: SchemeSense — Government Scheme Eligibility, Upcoming & Fund Discovery
+-- SchemeSense — Government Scheme Eligibility, Upcoming & Fund Discovery
 -- PostgreSQL 16 Production Schema (Enriched v2 — DFS, India.gov.in, myScheme)
 -- =============================================================================
 

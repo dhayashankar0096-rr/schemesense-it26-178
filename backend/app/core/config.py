@@ -12,7 +12,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "SchemeSense IT26-178"
+    APP_NAME: str = "SchemeSense"
     APP_ENV: str = "development"
     DATABASE_URL: str = f"sqlite:///{(BASE_DIR / 'schemesense.db').as_posix()}"
     CORS_ORIGINS: str = (

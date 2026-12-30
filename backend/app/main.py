@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for IT26-178 SchemeSense — Government Scheme Eligibility & Benefit Discovery."""
+"""FastAPI entrypoint for SchemeSense — Government Scheme Eligibility, Upcoming & Fund Discovery."""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import ACTIVE_DB_DIALECT, Base, SessionLocal, engine, get_db
+from app.core.languages import INDIAN_LANGUAGES
 from app.core.personas import DEMO_PROFILES, INDIAN_STATES, MYSCHEME_CATEGORIES, PERSONAS, REFERENCE_PORTALS
 from app.models.db_models import DiscoveryLog, SavedScheme, Scheme, SchemeFeedback, UserProfile
 from app.schemas.api_schemas import (
@@ -24,6 +26,8 @@ from app.schemas.api_schemas import (
     NLPAskRequest,
     ProfileCreateRequest,
     SimulateRequest,
+    TranslateBatchRequest,
+    VoiceConverseRequest,
 )
 from app.services.benefit_engine import analyze_stacking, estimate_benefit, run_discovery, simulate_what_if
 from app.services.db_service import compute_analytics, compute_funds_summary, scheme_to_dict, seed_schemes
@@ -35,6 +39,8 @@ from app.services.nlp_engine import (
     extract_entities,
 )
 from app.services.rule_engine import evaluate_scheme
+from app.services.translate_service import fetch_tts_mp3, translate_batch
+from app.services.voice_service import build_voice_response
 
 settings = get_settings()
 
@@ -68,12 +74,12 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="SchemeSense API (IT26-178)",
+    title="SchemeSense API",
     description=(
-        "Persona-driven Government Scheme Eligibility & Benefit Discovery API powered by "
-        "a deterministic Rule Engine, Hybrid TF-IDF NLP Engine, FinTech Benefit Estimator, and PostgreSQL/SQLAlchemy."
+        "Multilingual, AI-Voice-enabled Government Scheme Eligibility, Upcoming Launches & Fund Discovery API powered by "
+        "a deterministic Rule Engine, Hybrid NLP Engine, FinTech Benefit Estimator, and PostgreSQL/SQLAlchemy."
     ),
-    version="1.0.0",
+    version="4.0.0",
     lifespan=lifespan,
 )
 
@@ -91,12 +97,65 @@ def health(db: Session = Depends(get_db)):
     count = db.query(Scheme).count()
     return {
         "status": "ok",
-        "project": "IT26-178",
         "app": settings.APP_NAME,
         "database": ACTIVE_DB_DIALECT,
         "nlp_engine": "scikit-learn TF-IDF + Lexicon NER" if HAS_SKLEARN else "pure-python TF cosine + Lexicon NER",
+        "languages_supported": len(INDIAN_LANGUAGES),
         "scheme_count": count,
     }
+
+
+@app.get("/api/languages")
+def list_languages():
+    return {"count": len(INDIAN_LANGUAGES), "languages": INDIAN_LANGUAGES}
+
+
+@app.post("/api/translate")
+def translate_texts(req: TranslateBatchRequest):
+    return translate_batch(req.texts, target_lang=req.target_lang, source_lang=req.source_lang)
+
+
+@app.post("/api/voice/converse")
+def voice_converse(req: VoiceConverseRequest, db: Session = Depends(get_db)):
+    schemes = _get_all_schemes(db)
+    retriever = _get_retriever(db)
+    result = build_voice_response(
+        text=req.text,
+        language=req.language,
+        profile=req.profile,
+        schemes=schemes,
+        retriever=retriever,
+        scheme_slug=req.scheme_slug,
+    )
+    db.add(
+        DiscoveryLog(
+            query_text=f"[{result['language']}] {req.text}",
+            detected_persona=result["detected_persona"],
+            confidence=result["confidence"],
+            extracted_entities=result["extracted_entities"],
+            eligible_count=len(result["related_schemes"]),
+            almost_eligible_count=0,
+            total_estimated_annual_inr=0.0,
+            source="nlp_search",
+        )
+    )
+    db.commit()
+    return result
+
+
+@app.get("/api/voice/tts")
+def voice_tts(
+    text: str = Query(..., min_length=1, max_length=2000),
+    lang: str = Query(default="en"),
+):
+    audio = fetch_tts_mp3(text, lang)
+    if not audio:
+        raise HTTPException(status_code=503, detail="Cloud TTS unavailable; use browser speech synthesis fallback.")
+    return Response(
+        content=audio,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 @app.get("/api/personas")

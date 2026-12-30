@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, Loader2, X } from 'lucide-react'
+import { AlertCircle, Loader2, Mic, X } from 'lucide-react'
 import type {
   AppView,
   BookmarkRecord,
@@ -17,7 +17,9 @@ import { api } from './lib/api'
 import { DEFAULT_PROFILE_BY_PERSONA, getOrCreateProfileId } from './lib/format'
 import { Navbar } from './components/Navbar'
 import { InstallGuideModal, usePWAInstall } from './components/InstallAppControl'
+import { VoiceAssistantModal } from './components/VoiceAssistantModal'
 import { PersonaIcon } from './components/PersonaIcon'
+import { useLanguage } from './lib/i18n'
 import { SchemeDetailDrawer } from './components/SchemeDetailDrawer'
 import { HomePage } from './pages/HomePage'
 import { PersonaPortalPage } from './pages/PersonaPortalPage'
@@ -66,7 +68,29 @@ export function App() {
   const [selectedItem, setSelectedItem] = useState<EvaluatedSchemeItem | null>(null)
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [installModalOpen, setInstallModalOpen] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [voiceTarget, setVoiceTarget] = useState<{ slug: string | null; name: string | null; prompt: string | null }>({
+    slug: null,
+    name: null,
+    prompt: null,
+  })
   const pwa = usePWAInstall()
+  const { t } = useLanguage()
+
+  const openVoiceGeneral = () => {
+    setVoiceTarget({ slug: null, name: null, prompt: null })
+    setVoiceOpen(true)
+  }
+
+  const openVoiceForScheme = (slug: string, name: string) => {
+    setSelectedItem(null)
+    setVoiceTarget({
+      slug,
+      name,
+      prompt: `Explain ${name} in complete detail including eligibility criteria, benefits, required documents, application process, exclusions and helpline.`,
+    })
+    setVoiceOpen(true)
+  }
 
   // Handle PWA Home-Screen shortcut query params (e.g. /?persona=farmer or /?view=upcoming)
   useEffect(() => {
@@ -301,8 +325,8 @@ export function App() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#F7F8FA] text-slate-600 p-6">
         <Loader2 className="w-9 h-9 animate-spin text-blue-600 mb-3" />
-        <p className="font-display font-bold text-lg text-slate-900">Loading SchemeSense (IT26-178)...</p>
-        <p className="text-xs text-slate-500 mt-1">Syncing DFS, India.gov.in, myScheme &amp; FY 2026–27 Fund Data</p>
+        <p className="font-display font-bold text-lg text-slate-900">{t('loading_text')}</p>
+        <p className="text-xs text-slate-500 mt-1">{t('loading_sub')}</p>
       </div>
     )
   }
@@ -349,6 +373,7 @@ export function App() {
         upcomingCount={upcomingSchemes.length}
         showInstallButton={!pwa.isInstalled}
         onOpenInstall={handleOpenInstall}
+        onOpenVoice={openVoiceGeneral}
         onOpenSwitcher={() => setSwitcherOpen(true)}
       />
 
@@ -367,6 +392,7 @@ export function App() {
             showInstallButton={!pwa.isInstalled}
             isSecure={pwa.isSecure}
             onOpenInstall={handleOpenInstall}
+            onOpenVoice={openVoiceGeneral}
             onSelectPersona={handleSelectPersona}
             onRunNLP={handleRunNLP}
             onLoadDemo={handleLoadDemo}
@@ -464,13 +490,23 @@ export function App() {
       <footer className="hidden lg:block border-t border-slate-200/80 bg-white no-print">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-slate-500">
           <span>
-            <strong className="text-slate-700">SchemeSense (IT26-178)</strong> · Ref: financialservices.gov.in · india.gov.in · myscheme.gov.in
+            <strong className="text-slate-700">{t('footer_left')}</strong>
           </span>
           <span>
-            {allSchemes.length} Enriched Schemes · {upcomingSchemes.length} Upcoming · FY 2026–27 Funds
+            {allSchemes.length} Schemes · {upcomingSchemes.length} Upcoming · 22 Scheduled Languages + English · AI Voice
           </span>
         </div>
       </footer>
+
+      {/* Floating AI Voice Assistant Quick-Mic Button (Every Screen!) */}
+      <button
+        onClick={openVoiceGeneral}
+        className="fixed right-4 bottom-20 xl:bottom-6 xl:right-6 z-30 w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-emerald-600 text-white shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform ring-4 ring-white/80 no-print"
+        title={t('voice_cta')}
+        aria-label="Open AI Voice Assistant"
+      >
+        <Mic className="w-6 h-6" />
+      </button>
 
       {/* Quick Role Switcher Modal */}
       {switcherOpen && (
@@ -531,6 +567,17 @@ export function App() {
         onClose={() => setSelectedItem(null)}
         onToggleSave={() => selectedItem && handleToggleSave(selectedItem.scheme.slug)}
         onToggleDoc={(doc) => selectedItem && handleToggleDoc(selectedItem.scheme.slug, doc)}
+        onListenScheme={openVoiceForScheme}
+      />
+
+      <VoiceAssistantModal
+        open={voiceOpen}
+        profile={currentProfile}
+        initialSchemeSlug={voiceTarget.slug}
+        initialSchemeName={voiceTarget.name}
+        autoPrompt={voiceTarget.prompt}
+        onClose={() => setVoiceOpen(false)}
+        onOpenSchemeBySlug={handleOpenBySlug}
       />
 
       <InstallGuideModal

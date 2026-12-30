@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Globe2,
   IndianRupee,
   Lock,
+  Mic,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -21,6 +23,7 @@ import type {
 } from '../types'
 import { PersonaIcon } from '../components/PersonaIcon'
 import { formatCrores } from '../lib/format'
+import { useLanguage } from '../lib/i18n'
 
 interface Props {
   personas: PersonaDef[]
@@ -35,6 +38,7 @@ interface Props {
   showInstallButton: boolean
   isSecure: boolean
   onOpenInstall: () => void
+  onOpenVoice: () => void
   onSelectPersona: (id: Exclude<PersonaId, 'all'>) => void
   onRunNLP: (query: string) => void
   onLoadDemo: (demo: DemoProfile) => void
@@ -53,6 +57,7 @@ export const HomePage: React.FC<Props> = ({
   showInstallButton,
   isSecure,
   onOpenInstall,
+  onOpenVoice,
   onSelectPersona,
   onRunNLP,
   onLoadDemo,
@@ -60,6 +65,7 @@ export const HomePage: React.FC<Props> = ({
   onGoFunds,
 }) => {
   const [query, setQuery] = useState('')
+  const { languages, currentLang, t } = useLanguage()
 
   const student = personas.find((p) => p.id === 'student')
   const farmer = personas.find((p) => p.id === 'farmer')
@@ -73,7 +79,7 @@ export const HomePage: React.FC<Props> = ({
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-8">
-      {/* NEW IDEA: Midnight Navy Civic Command Hero */}
+      {/* Midnight Navy Civic Command Hero */}
       <section className="relative overflow-hidden rounded-[28px] bg-[#0B1220] text-white shadow-elevated px-5 py-7 sm:px-9 sm:py-10">
         <div className="h-1 w-full tricolor-bar absolute top-0 left-0 right-0" />
         <div
@@ -86,12 +92,11 @@ export const HomePage: React.FC<Props> = ({
         />
 
         <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
-          {/* Left Copy & Search */}
           <div className="lg:col-span-8">
             <div className="inline-flex flex-wrap items-center gap-2 mb-4">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-sky-200">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                Digital Civic Platform · IT26-178
+                {t('hero_badge')}
               </span>
               {isSecure && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-semibold text-emerald-300">
@@ -100,34 +105,44 @@ export const HomePage: React.FC<Props> = ({
               )}
             </div>
 
-            <h1 className="font-display text-[26px] sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12]">
-              One smart app for every{' '}
-              <span className="text-sky-300">Student</span>,{' '}
-              <span className="text-emerald-300">Farmer</span> &amp; Citizen scheme.
+            <h1 className="font-display text-[26px] sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.14]">
+              {t('hero_title_1')}{' '}
+              <span className="text-sky-300">{t('hero_student')}</span>,{' '}
+              <span className="text-emerald-300">{t('hero_farmer')}</span>{' '}
+              {t('hero_title_2')}
             </h1>
             <p className="mt-3 text-xs sm:text-[15px] text-slate-300 max-w-2xl leading-relaxed">
-              Enter your role — or speak in plain English. Get strictly filtered eligibility checks, <strong>Upcoming Budget 2026–27</strong> launches, and <strong>₹ Cr fund allocations</strong> synced with <strong>DFS, India.gov.in &amp; myScheme</strong>.
+              {t('hero_subtitle')}
             </p>
 
-            {/* Mobile-safe Search Bar (Zero Truncation!) */}
+            {/* Search + Mic Bar */}
             <form onSubmit={handleSubmit} className="mt-5 max-w-2xl">
               <div className="flex flex-col sm:flex-row gap-2 p-1.5 rounded-2xl bg-white shadow-lg">
-                <div className="flex items-center gap-2.5 flex-1 px-3 py-2 min-w-0">
+                <div className="flex items-center gap-2 flex-1 px-2.5 py-1.5 min-w-0">
                   <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
                   <input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="e.g. B.Tech TN 84% or 2 acre paddy"
+                    placeholder={t('search_placeholder')}
                     className="w-full min-w-0 bg-transparent text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
                   />
+                  <button
+                    type="button"
+                    onClick={onOpenVoice}
+                    className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-emerald-600 text-white flex items-center justify-center shrink-0 hover:opacity-95 shadow-sm"
+                    title={t('voice_cta')}
+                    aria-label="Open Voice Assistant"
+                  >
+                    <Mic className="w-4 h-4" />
+                  </button>
                 </div>
                 <button
                   type="submit"
                   disabled={!query.trim()}
                   className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0B1220] text-white text-xs sm:text-sm font-bold hover:bg-slate-800 disabled:opacity-40 transition-colors min-h-[44px] shrink-0"
                 >
-                  Find My Schemes
+                  {t('find_schemes')}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -156,7 +171,7 @@ export const HomePage: React.FC<Props> = ({
           <div className="lg:col-span-4 grid grid-cols-2 gap-2.5">
             {[
               { label: 'Enriched Schemes', value: `${totalSchemes}`, sub: 'Zero blank fields', color: 'text-sky-300' },
-              { label: 'Upcoming Launches', value: `${upcomingCount}`, sub: 'Budget 2026–27', color: 'text-amber-300' },
+              { label: 'Indian Languages', value: `${languages.length}`, sub: '22 Scheduled + EN', color: 'text-amber-300' },
               { label: 'Annual Budget', value: formatCrores(totalAnnualBudgetCr).replace(' Lakh Cr', 'L Cr').replace(' Crore', ' Cr'), sub: 'FY 2026–27 BE', color: 'text-emerald-300' },
               { label: 'States & UTs', value: '36', sub: '15 myScheme sectors', color: 'text-violet-300' },
             ].map((stat) => (
@@ -165,7 +180,7 @@ export const HomePage: React.FC<Props> = ({
                 className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5 sm:p-4 backdrop-blur-sm"
               >
                 <p className="text-[10.5px] font-medium text-slate-400">{stat.label}</p>
-                <p className={`font-display text-lg sm:text-xl font-extrabold tabular-nums mt-1 ${stat.color}`}>
+                <p className={`font-display text-lg sm:text-xl font-extrabold tabular-nums mt-1 whitespace-nowrap ${stat.color}`}>
                   {stat.value}
                 </p>
                 <p className="text-[10px] text-slate-400 mt-0.5">{stat.sub}</p>
@@ -175,50 +190,76 @@ export const HomePage: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* Install App Banner (Chrome WebAPK / Laptop & Mobile!) */}
+      {/* AI Voice Assistant Spotlight Card */}
+      <section className="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-600 text-white p-5 sm:p-6 shadow-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={onOpenVoice}
+            className="w-14 h-14 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
+            aria-label={t('voice_cta')}
+          >
+            <Mic className="w-7 h-7 text-white" />
+          </button>
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-amber-200">
+              <Globe2 className="w-3.5 h-3.5" />
+              {currentLang.native_name} · All 22 Scheduled Languages
+            </div>
+            <h2 className="font-display text-lg sm:text-xl font-extrabold mt-0.5">
+              {t('voice_cta')}
+            </h2>
+            <p className="text-xs sm:text-sm text-white/90 mt-0.5">
+              {t('voice_cta_sub')} — eligibility, benefits, documents, steps &amp; helpline.
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onOpenVoice}
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white text-slate-900 font-extrabold text-xs sm:text-sm hover:bg-slate-100 transition-colors min-h-[46px] shrink-0"
+        >
+          <Mic className="w-4 h-4 text-blue-600" />
+          Speak Now
+        </button>
+      </section>
+
+      {/* Install App Banner */}
       {showInstallButton && (
-        <section className="rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-700 text-white p-4 sm:p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section className="rounded-2xl bg-white border border-slate-200 shadow-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5 text-white" />
+            <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5 text-emerald-700" />
             </div>
             <div>
-              <h2 className="font-display font-bold text-sm sm:text-base">
-                Install SchemeSense on Mobile &amp; Laptop
+              <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
+                {t('install_banner_title')}
               </h2>
-              <p className="text-xs text-white/85">
-                Get one-tap app access directly from your browser — works offline for saved checklists.
-              </p>
+              <p className="text-xs text-slate-600">{t('install_banner_sub')}</p>
             </div>
           </div>
           <button
             onClick={onOpenInstall}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-slate-900 font-bold text-xs sm:text-sm hover:bg-slate-100 transition-colors min-h-[42px] shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0B1220] text-white font-bold text-xs sm:text-sm hover:bg-slate-800 transition-colors min-h-[42px] shrink-0"
           >
-            <Download className="w-4 h-4 text-emerald-600" />
-            Install App Free
+            <Download className="w-4 h-4 text-emerald-400" />
+            {t('install_free')}
           </button>
         </section>
       )}
 
-      {/* BENTO GRID: Student + Agriculture Flagship Portals + Upcoming & Funds */}
+      {/* BENTO GRID: Student + Agriculture + Upcoming + Funds */}
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Quick-Launch Bento
+              {t('quick_bento_label')}
             </p>
             <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900">
-              Choose your dedicated portal
+              {t('choose_portal')}
             </h2>
           </div>
-          <span className="hidden sm:inline text-xs text-slate-500">
-            Strictly separated — zero irrelevant clutter
-          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-          {/* Student Hero Bento */}
           {student && (
             <button
               onClick={() => onSelectPersona('student')}
@@ -239,20 +280,12 @@ export const HomePage: React.FC<Props> = ({
               <p className="relative text-xs sm:text-sm text-blue-100 mt-1 leading-relaxed">
                 {student.tagline}
               </p>
-              <div className="relative mt-4 flex flex-wrap gap-1.5">
-                {student.quick_tags.slice(0, 4).map((t) => (
-                  <span key={t} className="px-2 py-0.5 rounded-lg bg-white/15 text-[11px] font-medium">
-                    {t}
-                  </span>
-                ))}
-              </div>
               <div className="relative mt-5 inline-flex items-center gap-1.5 text-sm font-bold">
-                Enter Student View <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                {t('enter_student')} <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </div>
             </button>
           )}
 
-          {/* Agriculture Hero Bento */}
           {farmer && (
             <button
               onClick={() => onSelectPersona('farmer')}
@@ -273,27 +306,19 @@ export const HomePage: React.FC<Props> = ({
               <p className="relative text-xs sm:text-sm text-emerald-100 mt-1 leading-relaxed">
                 {farmer.tagline}
               </p>
-              <div className="relative mt-4 flex flex-wrap gap-1.5">
-                {farmer.quick_tags.slice(0, 4).map((t) => (
-                  <span key={t} className="px-2 py-0.5 rounded-lg bg-white/15 text-[11px] font-medium">
-                    {t}
-                  </span>
-                ))}
-              </div>
               <div className="relative mt-5 inline-flex items-center gap-1.5 text-sm font-bold">
-                Enter Farmer View <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                {t('enter_farmer')} <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </div>
             </button>
           )}
 
-          {/* Upcoming Pipeline Card */}
           <button
             onClick={onGoUpcoming}
             className="md:col-span-6 group text-left rounded-2xl bg-amber-50/90 border border-amber-200 p-5 hover:shadow-card transition-all flex items-center justify-between gap-4"
           >
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-700">
-                <CalendarClock className="w-3.5 h-3.5" /> Upcoming Pipeline
+                <CalendarClock className="w-3.5 h-3.5" /> {t('upcoming_title')}
               </div>
               <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900 mt-0.5">
                 {upcomingCount} New Budget 2026–27 Launches
@@ -303,18 +328,17 @@ export const HomePage: React.FC<Props> = ({
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-4 h-4" />
             </div>
           </button>
 
-          {/* Funds Tracker Card */}
           <button
             onClick={onGoFunds}
             className="md:col-span-6 group text-left rounded-2xl bg-white border border-slate-200 p-5 hover:shadow-card transition-all flex items-center justify-between gap-4"
           >
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                <IndianRupee className="w-3.5 h-3.5" /> Fund &amp; Budget Ledger
+                <IndianRupee className="w-3.5 h-3.5" /> {t('funds_title')}
               </div>
               <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900 mt-0.5">
                 {formatCrores(totalAnnualBudgetCr)} Tracked (FY 26–27)
@@ -324,12 +348,11 @@ export const HomePage: React.FC<Props> = ({
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-[#0B1220] text-emerald-400 flex items-center justify-center shrink-0">
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-4 h-4" />
             </div>
           </button>
         </div>
 
-        {/* 6 More Citizen Portals */}
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {secondaryPersonas.map((p) => (
             <button
@@ -361,15 +384,13 @@ export const HomePage: React.FC<Props> = ({
 
       {/* Demo Profiles */}
       <section className="rounded-3xl bg-white border border-slate-200/90 shadow-card p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600 inline-flex items-center gap-1">
-              <UserCheck className="w-3.5 h-3.5" /> 1-Click Live Demos
-            </p>
-            <h2 className="font-display font-bold text-base sm:text-lg text-slate-900">
-              Preview realistic citizen profiles instantly
-            </h2>
-          </div>
+        <div className="mb-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600 inline-flex items-center gap-1">
+            <UserCheck className="w-3.5 h-3.5" /> 1-Click Live Demos
+          </p>
+          <h2 className="font-display font-bold text-base sm:text-lg text-slate-900">
+            Preview realistic citizen profiles instantly
+          </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {demoProfiles.map((demo) => (

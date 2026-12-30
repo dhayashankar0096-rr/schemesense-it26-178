@@ -296,3 +296,55 @@ export interface AnalyticsSummary {
 }
 
 export type AppView = 'home' | 'portal' | 'upcoming' | 'funds' | 'assistant' | 'simulator' | 'saved' | 'analytics'
+
+export interface IndianLanguage {
+  code: string
+  name: string
+  native_name: string
+  speech_code: string
+  translate_code: string
+  tts_code: string
+  script: string
+  font_family: string
+  rtl: boolean
+  region: string
+  sample_prompts: string[]
+}
+
+export interface VoiceSection {
+  key: string
+  title: string
+  body: string
+}
+
+export interface VoiceRelatedScheme {
+  slug: string
+  name: string
+  short_name: string
+  primary_persona: string
+  benefit_summary: string
+  official_url: string
+  helpline?: string | null
+  match_score: number
+  status: string
+}
+
+export interface VoiceConverseResponse {
+  language: string
+  language_name: string
+  speech_code: string
+  tts_code: string
+  rtl: boolean
+  translated_input: boolean
+  translated_output: boolean
+  query_original: string
+  query_english: string
+  detected_persona: string
+  confidence: number
+  extracted_entities: Record<string, any>
+  merged_profile: Record<string, any>
+  headline: string
+  spoken_text: string
+  sections: VoiceSection[]
+  related_schemes: VoiceRelatedScheme[]
+}

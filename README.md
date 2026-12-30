@@ -1,4 +1,4 @@
-# SchemeSense — Government Scheme Eligibility & Benefit Discovery (`IT26-178`)
+# SchemeSense — Multilingual Government Scheme & AI Voice Discovery
 
 **Domain:** Data Science, FinTech & Social Innovation  
 **Stack:** Python 3.12 · Declarative Rule Engine · Hybrid NLP (TF-IDF + Indian NER) · FastAPI · PostgreSQL (with SQLite local fallback) · React 18 + TypeScript + Tailwind PWA · Docker  
@@ -112,4 +112,4 @@ cd backend
 .\.venv\Scripts\pytest tests\test_engines.py -v
 ```
 
-> **Disclaimer:** Eligibility rules and benefit estimates are modeled from publicly available Indian government scheme guidelines for educational/discovery purposes (IT26-178). Always verify final rules, amounts, and deadlines on the linked official `.gov.in` portals before applying.
+> **Disclaimer:** Eligibility rules and benefit estimates are modeled from publicly available Indian government scheme guidelines for discovery purposes. Always verify final rules, amounts, and deadlines on the linked official `.gov.in` portals before applying.

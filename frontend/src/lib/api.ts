@@ -4,11 +4,13 @@ import type {
   DemoProfile,
   DiscoveryResponse,
   FundsSummaryResponse,
+  IndianLanguage,
   MySchemeCategory,
   NLPAnalyzeResponse,
   PersonaDef,
   ReferencePortal,
   Scheme,
+  VoiceConverseResponse,
 } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api'
@@ -26,7 +28,22 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  health: () => req<{ status: string; database: string; nlp_engine: string; scheme_count: number }>('/health'),
+  health: () =>
+    req<{ status: string; database: string; nlp_engine: string; scheme_count: number; languages_supported?: number }>('/health'),
+
+  getLanguages: () => req<{ count: number; languages: IndianLanguage[] }>('/languages'),
+
+  translateBatch: (payload: { texts: string[]; target_lang: string; source_lang?: string }) =>
+    req<{ language: string; translated: boolean; items: string[] }>('/translate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  voiceConverse: (payload: { text: string; language: string; profile?: Record<string, any>; scheme_slug?: string }) =>
+    req<VoiceConverseResponse>('/voice/converse', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getVoiceTTSUrl: (text: string, lang: string) =>
+    `${API_BASE}/voice/tts?lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(text.slice(0, 1800))}`,
 
   getPersonas: () =>
     req<{

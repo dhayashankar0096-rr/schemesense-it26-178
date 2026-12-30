@@ -19,12 +19,14 @@ import {
   Square,
   ThumbsDown,
   ThumbsUp,
+  Volume2,
   X,
   XCircle,
 } from 'lucide-react'
 import type { EvaluatedSchemeItem } from '../types'
 import { api } from '../lib/api'
 import { BENEFIT_TYPE_LABELS, formatCrores, formatINR } from '../lib/format'
+import { useLanguage } from '../lib/i18n'
 
 interface Props {
   item: EvaluatedSchemeItem | null
@@ -35,6 +37,7 @@ interface Props {
   onClose: () => void
   onToggleSave: () => void
   onToggleDoc: (doc: string) => void
+  onListenScheme?: (slug: string, name: string) => void
 }
 
 type DrawerTab = 'overview' | 'funds' | 'docs' | 'faqs'
@@ -48,7 +51,9 @@ export const SchemeDetailDrawer: React.FC<Props> = ({
   onClose,
   onToggleSave,
   onToggleDoc,
+  onListenScheme,
 }) => {
+  const { currentLang, t } = useLanguage()
   const [tab, setTab] = useState<DrawerTab>('overview')
   const [question, setQuestion] = useState('')
   const [qaHistory, setQaHistory] = useState<{ q: string; a: string }[]>([])
@@ -141,14 +146,24 @@ export const SchemeDetailDrawer: React.FC<Props> = ({
                 <span>· {scheme.myscheme_category}</span>
               </p>
             </div>
+              <button
+                onClick={onClose}
+                className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
+                aria-label="Close details"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+          {onListenScheme && (
             <button
-              onClick={onClose}
-              className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
-              aria-label="Close details"
+              onClick={() => onListenScheme(scheme.slug, scheme.name)}
+              className="mt-3 w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 text-white text-xs font-bold shadow-sm hover:opacity-95"
             >
-              <X className="w-5 h-5" />
+              <Volume2 className="w-4 h-4" />
+              {t('listen_scheme')} ({currentLang.native_name})
             </button>
-          </div>
+          )}
 
           {/* Drawer Tabs */}
           <div className="flex items-center gap-1 mt-4 bg-slate-100 p-1 rounded-xl overflow-x-auto no-scrollbar">

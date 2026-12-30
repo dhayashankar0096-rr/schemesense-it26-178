@@ -62,3 +62,16 @@ class FeedbackRequest(BaseModel):
     scheme_slug: str
     helpful: bool
     comment: str | None = None
+
+
+class TranslateBatchRequest(BaseModel):
+    texts: list[str] = Field(..., min_length=1, max_length=120)
+    target_lang: str = "en"
+    source_lang: str = "en"
+
+
+class VoiceConverseRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1200)
+    language: str = "en"
+    profile: dict[str, Any] = Field(default_factory=dict)
+    scheme_slug: str | None = None
