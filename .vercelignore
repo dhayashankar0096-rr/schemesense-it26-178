@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+backend/.venv
+backend/schemesense.db
+backend/tests
+backend/scripts
+frontend/node_modules
+notebooks
+docker-compose.yml
+run_local.ps1
+README.md
+**/__pycache__
+**/.pytest_cache
+**/*.pyc
+**/.env
