@@ -38,10 +38,16 @@
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800" }
       ]
+    },
+    {
+      "source": "/images/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800" }
+      ]
     }
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.py" },
-    { "source": "/((?!api/|assets/|icons/|manifest\\.json|sw\\.js|offline\\.html|robots\\.txt|sitemap\\.xml).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|icons/|images/|manifest\\.json|sw\\.js|offline\\.html|robots\\.txt|sitemap\\.xml).*)", "destination": "/index.html" }
   ]
 }

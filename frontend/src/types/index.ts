@@ -295,7 +295,35 @@ export interface AnalyticsSummary {
   }[]
 }
 
-export type AppView = 'home' | 'portal' | 'upcoming' | 'funds' | 'assistant' | 'simulator' | 'saved' | 'analytics'
+export type AppView =
+  | 'home'
+  | 'portal'
+  | 'upcoming'
+  | 'funds'
+  | 'assistant'
+  | 'simulator'
+  | 'saved'
+  | 'analytics'
+  | 'login'
+  | 'profile'
+
+export interface AuthUser {
+  id: string
+  user_id_code: string
+  full_name: string
+  email: string | null
+  mobile: string | null
+  persona: Exclude<PersonaId, 'all'>
+  state: string | null
+  preferred_language: string
+  bio: string
+  avatar_color: string
+  is_demo: boolean
+  saved_count: number
+  attributes: Record<string, any>
+  created_at: string | null
+  last_login_at: string | null
+}
 
 export interface IndianLanguage {
   code: string

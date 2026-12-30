@@ -101,3 +101,80 @@ def test_strict_student_and_agriculture_isolation(client):
     assert all(x["scheme"]["primary_persona"] == "farmer" for x in ag["eligible"] + ag["almost_eligible"] + ag["ineligible"])
     assert classify_persona("2nd year B.Tech girl student in TN 8.5 CGPA 2 lakh")[0] == "student"
     assert extract_entities("1.5 hectare paddy farmer in TN")["land_acres"] == pytest.approx(3.71, abs=0.05)
+
+
+def test_auth_login_register_profile_and_password_flow(client):
+    # 1. Seeded demo login succeeds
+    r_login = client.post(
+        "/api/auth/login",
+        json={"user_id": "student@schemesense.in", "password": "Student@2026"},
+    )
+    assert r_login.status_code == 200
+    data = r_login.json()
+    assert data["token"]
+    assert data["user"]["persona"] == "student"
+    assert "password_hash" not in data["user"]
+
+    # 2. Wrong password returns 401
+    r_bad = client.post(
+        "/api/auth/login",
+        json={"user_id": "student@schemesense.in", "password": "WrongPassword!"},
+    )
+    assert r_bad.status_code == 401
+
+    # 3. Register a fresh unique user, verify /me, update profile, change password, cleanup
+    import uuid
+    uid = f"pytest_{uuid.uuid4().hex[:8]}@schemesense.in"
+    r_reg = client.post(
+        "/api/auth/register",
+        json={
+            "user_id": uid,
+            "full_name": "Test Citizen",
+            "password": "InitialPassword1",
+            "persona": "farmer",
+            "state": "Karnataka",
+        },
+    )
+    assert r_reg.status_code == 200
+    tok = r_reg.json()["token"]
+    acct_id = r_reg.json()["user"]["id"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    r_me = client.get("/api/auth/me", headers=headers)
+    assert r_me.status_code == 200
+    assert r_me.json()["user"]["full_name"] == "Test Citizen"
+
+    r_upd = client.patch(
+        "/api/auth/profile",
+        headers=headers,
+        json={"full_name": "Updated Citizen", "persona": "student", "state": "Tamil Nadu"},
+    )
+    assert r_upd.status_code == 200
+    assert r_upd.json()["user"]["persona"] == "student"
+    assert r_upd.json()["user"]["state"] == "Tamil Nadu"
+
+    r_pw = client.post(
+        "/api/auth/change-password",
+        headers=headers,
+        json={"current_password": "InitialPassword1", "new_password": "NewPassword22"},
+    )
+    assert r_pw.status_code == 200
+
+    # New password works
+    assert client.post("/api/auth/login", json={"user_id": uid, "password": "NewPassword22"}).status_code == 200
+
+    # Forgot password endpoint returns masked hint
+    r_fg = client.post("/api/auth/forgot-password", json={"user_id": uid})
+    assert r_fg.status_code == 200
+    assert r_fg.json()["found"] is True
+
+    # Clean up test user rows
+    from app.core.database import SessionLocal
+    from app.models.db_models import UserAccount, UserProfile
+    db = SessionLocal()
+    try:
+        db.query(UserAccount).filter(UserAccount.id == acct_id).delete()
+        db.query(UserProfile).filter(UserProfile.id == acct_id).delete()
+        db.commit()
+    finally:
+        db.close()

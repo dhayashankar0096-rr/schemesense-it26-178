@@ -1,5 +1,6 @@
 import type {
   AnalyticsSummary,
+  AuthUser,
   BookmarkRecord,
   DemoProfile,
   DiscoveryResponse,
@@ -16,13 +17,24 @@ import type {
 const API_BASE = import.meta.env.VITE_API_BASE || '/api'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('schemesense_auth_token') : null
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers || {}),
+    },
     ...init,
   })
   if (!res.ok) {
-    const errText = await res.text().catch(() => res.statusText)
-    throw new Error(errText || `HTTP ${res.status}`)
+    let msg = res.statusText
+    try {
+      const data = await res.json()
+      msg = data?.detail || data?.message || JSON.stringify(data)
+    } catch {
+      msg = await res.text().catch(() => res.statusText)
+    }
+    throw new Error(msg || `HTTP ${res.status}`)
   }
   return res.json()
 }
@@ -148,4 +160,45 @@ export const api = {
 
   feedback: (payload: { scheme_slug: string; helpful: boolean; comment?: string }) =>
     req<{ ok: boolean }>('/feedback', { method: 'POST', body: JSON.stringify(payload) }),
+
+  authRegister: (payload: {
+    user_id: string
+    full_name: string
+    password: string
+    email?: string
+    mobile?: string
+    persona: string
+    state?: string
+    preferred_language?: string
+    attributes?: Record<string, any>
+  }) => req<{ token: string; user: AuthUser }>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+
+  authLogin: (payload: { user_id: string; password: string }) =>
+    req<{ token: string; user: AuthUser }>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+
+  authMe: () => req<{ user: AuthUser }>('/auth/me'),
+
+  authUpdateProfile: (payload: {
+    full_name?: string
+    email?: string
+    mobile?: string
+    persona?: string
+    state?: string
+    preferred_language?: string
+    bio?: string
+    avatar_color?: string
+    attributes?: Record<string, any>
+  }) => req<{ user: AuthUser }>('/auth/profile', { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  authChangePassword: (payload: { current_password: string; new_password: string }) =>
+    req<{ ok: boolean; message: string }>('/auth/change-password', { method: 'POST', body: JSON.stringify(payload) }),
+
+  authForgotPassword: (payload: { user_id: string }) =>
+    req<{
+      found: boolean
+      is_demo?: boolean
+      masked_email?: string | null
+      masked_mobile?: string | null
+      message: string
+    }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify(payload) }),
 }

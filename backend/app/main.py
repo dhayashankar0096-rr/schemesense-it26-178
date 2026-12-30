@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
@@ -15,8 +16,13 @@ from app.core.config import get_settings
 from app.core.database import ACTIVE_DB_DIALECT, Base, SessionLocal, engine, get_db
 from app.core.languages import INDIAN_LANGUAGES
 from app.core.personas import DEMO_PROFILES, INDIAN_STATES, MYSCHEME_CATEGORIES, PERSONAS, REFERENCE_PORTALS
-from app.models.db_models import DiscoveryLog, SavedScheme, Scheme, SchemeFeedback, UserProfile
+from app.models.db_models import DiscoveryLog, SavedScheme, Scheme, SchemeFeedback, UserAccount, UserProfile
 from app.schemas.api_schemas import (
+    AuthChangePasswordRequest,
+    AuthForgotPasswordRequest,
+    AuthLoginRequest,
+    AuthProfileUpdateRequest,
+    AuthRegisterRequest,
     BookmarkCreateRequest,
     BookmarkUpdateRequest,
     CompareRequest,
@@ -28,6 +34,16 @@ from app.schemas.api_schemas import (
     SimulateRequest,
     TranslateBatchRequest,
     VoiceConverseRequest,
+)
+from app.services.auth_service import (
+    account_to_public,
+    create_access_token,
+    hash_password,
+    mask_contact,
+    normalize_identifier,
+    seed_demo_accounts,
+    verify_access_token,
+    verify_password,
 )
 from app.services.benefit_engine import analyze_stacking, estimate_benefit, run_discovery, simulate_what_if
 from app.services.db_service import compute_analytics, compute_funds_summary, scheme_to_dict, seed_schemes
@@ -66,6 +82,7 @@ async def lifespan(_app: FastAPI):
     try:
         if db.query(Scheme).count() < 90:
             seed_schemes(db)
+        seed_demo_accounts(db)
         global _RETRIEVER
         _RETRIEVER = SchemeRetriever(_get_all_schemes(db))
     finally:
@@ -590,3 +607,197 @@ def submit_feedback(req: FeedbackRequest, db: Session = Depends(get_db)):
     db.add(row)
     db.commit()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Citizen Authentication & Profile Portal Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _get_current_account(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> UserAccount:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Authentication token required")
+    token = authorization.split(" ", 1)[1].strip()
+    payload = verify_access_token(token)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(status_code=401, detail="Session expired or invalid. Please log in again.")
+    account = db.query(UserAccount).filter(UserAccount.id == payload["sub"]).first()
+    if not account:
+        raise HTTPException(status_code=401, detail="Account not found. Please sign in again.")
+    return account
+
+
+@app.post("/api/auth/register")
+def auth_register(req: AuthRegisterRequest, db: Session = Depends(get_db)):
+    identifier = normalize_identifier(req.user_id)
+    if len(identifier) < 3:
+        raise HTTPException(status_code=400, detail="User ID / Email must be at least 3 characters")
+
+    existing = db.query(UserAccount).filter(UserAccount.user_id_code == identifier).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="An account with this User ID or Email already exists. Please log in.")
+
+    email_val = req.email.strip().lower() if req.email else (identifier if "@" in identifier else None)
+    mobile_val = req.mobile.strip() if req.mobile else None
+    if not mobile_val and identifier.replace("+", "").replace(" ", "").isdigit():
+        mobile_val = req.user_id.strip()
+
+    valid_personas = {p["id"] for p in PERSONAS}
+    persona_id = req.persona if req.persona in valid_personas else "student"
+
+    account_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    account = UserAccount(
+        id=account_id,
+        user_id_code=identifier,
+        full_name=req.full_name.strip(),
+        email=email_val,
+        mobile=mobile_val,
+        password_hash=hash_password(req.password),
+        persona=persona_id,
+        state=req.state,
+        preferred_language=req.preferred_language or "en",
+        bio="",
+        avatar_color="#1D4ED8",
+        is_demo=False,
+        last_login_at=now,
+    )
+    db.add(account)
+
+    attrs = dict(req.attributes or {})
+    if req.state:
+        attrs["state"] = req.state
+    db.add(
+        UserProfile(
+            id=account_id,
+            display_name=req.full_name.strip(),
+            email=email_val,
+            persona=persona_id,
+            state=req.state,
+            attributes=attrs,
+        )
+    )
+    db.commit()
+    db.refresh(account)
+    token = create_access_token(account)
+    return {"token": token, "user": account_to_public(db, account)}
+
+
+@app.post("/api/auth/login")
+def auth_login(req: AuthLoginRequest, db: Session = Depends(get_db)):
+    identifier = normalize_identifier(req.user_id)
+    account = db.query(UserAccount).filter(UserAccount.user_id_code == identifier).first()
+    if not account:
+        account = db.query(UserAccount).filter(UserAccount.email == identifier).first()
+    if not account:
+        digits = "".join(ch for ch in identifier if ch.isdigit())
+        if len(digits) >= 10:
+            all_accts = db.query(UserAccount).filter(UserAccount.mobile.isnot(None)).all()
+            for candidate in all_accts:
+                cand_digits = "".join(ch for ch in (candidate.mobile or "") if ch.isdigit())
+                if cand_digits.endswith(digits[-10:]):
+                    account = candidate
+                    break
+
+    if not account or not verify_password(req.password, account.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid User ID / Email or Password.")
+
+    account.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(account)
+    token = create_access_token(account)
+    return {"token": token, "user": account_to_public(db, account)}
+
+
+@app.get("/api/auth/me")
+def auth_me(account: UserAccount = Depends(_get_current_account), db: Session = Depends(get_db)):
+    return {"user": account_to_public(db, account)}
+
+
+@app.patch("/api/auth/profile")
+def auth_update_profile(
+    req: AuthProfileUpdateRequest,
+    account: UserAccount = Depends(_get_current_account),
+    db: Session = Depends(get_db),
+):
+    if req.full_name is not None:
+        account.full_name = req.full_name.strip()
+    if req.email is not None:
+        account.email = req.email.strip().lower() or None
+    if req.mobile is not None:
+        account.mobile = req.mobile.strip() or None
+    if req.persona is not None:
+        valid_personas = {p["id"] for p in PERSONAS}
+        if req.persona in valid_personas:
+            account.persona = req.persona
+    if req.state is not None:
+        account.state = req.state
+    if req.preferred_language is not None:
+        account.preferred_language = req.preferred_language
+    if req.bio is not None:
+        account.bio = req.bio.strip()
+    if req.avatar_color is not None:
+        account.avatar_color = req.avatar_color
+
+    prof = db.query(UserProfile).filter(UserProfile.id == account.id).first()
+    if not prof:
+        prof = UserProfile(
+            id=account.id,
+            display_name=account.full_name,
+            email=account.email,
+            persona=account.persona,
+            state=account.state,
+            attributes=req.attributes or {},
+        )
+        db.add(prof)
+    else:
+        prof.display_name = account.full_name
+        prof.email = account.email
+        prof.persona = account.persona
+        prof.state = account.state
+        if req.attributes is not None:
+            merged = dict(prof.attributes or {})
+            merged.update(req.attributes)
+            if account.state:
+                merged["state"] = account.state
+            prof.attributes = merged
+    db.commit()
+    db.refresh(account)
+    return {"user": account_to_public(db, account)}
+
+
+@app.post("/api/auth/change-password")
+def auth_change_password(
+    req: AuthChangePasswordRequest,
+    account: UserAccount = Depends(_get_current_account),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(req.current_password, account.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    account.password_hash = hash_password(req.new_password)
+    db.commit()
+    return {"ok": True, "message": "Password updated successfully."}
+
+
+@app.post("/api/auth/forgot-password")
+def auth_forgot_password(req: AuthForgotPasswordRequest, db: Session = Depends(get_db)):
+    identifier = normalize_identifier(req.user_id)
+    account = db.query(UserAccount).filter(UserAccount.user_id_code == identifier).first()
+    if not account:
+        account = db.query(UserAccount).filter(UserAccount.email == identifier).first()
+    if not account:
+        return {
+            "found": False,
+            "message": "No account matched that User ID. You can create a new free Citizen Profile in seconds.",
+        }
+    return {
+        "found": True,
+        "is_demo": bool(account.is_demo),
+        "masked_email": mask_contact(account.email),
+        "masked_mobile": mask_contact(account.mobile),
+        "message": (
+            "Demo account password is available in the Login instructions on this page."
+            if account.is_demo
+            else "Automated Email/SMS OTP delivery requires a configured mail/SMS gateway. Please sign in with your saved password or create a new profile."
+        ),
+    }

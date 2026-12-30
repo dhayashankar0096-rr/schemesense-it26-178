@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Loader2, Mic, X } from 'lucide-react'
 import type {
   AppView,
+  AuthUser,
   BookmarkRecord,
   DemoProfile,
   DiscoveryResponse,
@@ -29,13 +30,18 @@ import { AssistantPage } from './pages/AssistantPage'
 import { SimulatorPage } from './pages/SimulatorPage'
 import { SavedPage } from './pages/SavedPage'
 import { AnalyticsPage } from './pages/AnalyticsPage'
+import { LoginPage } from './pages/LoginPage'
+import { ProfilePage } from './pages/ProfilePage'
 
 export function App() {
-  const [profileId] = useState<string>(() => getOrCreateProfileId())
+  const [guestProfileId] = useState<string>(() => getOrCreateProfileId())
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const profileId = authUser?.id || guestProfileId
   const [bootLoading, setBootLoading] = useState(true)
   const [bootError, setBootError] = useState<string | null>(null)
 
   const [personas, setPersonas] = useState<PersonaDef[]>([])
+  const [states, setStates] = useState<string[]>([])
   const [demoProfiles, setDemoProfiles] = useState<DemoProfile[]>([])
   const [myschemeCategories, setMyschemeCategories] = useState<MySchemeCategory[]>([])
   const [referencePortals, setReferencePortals] = useState<ReferencePortal[]>([])
@@ -92,16 +98,24 @@ export function App() {
     setVoiceOpen(true)
   }
 
-  // Handle PWA Home-Screen shortcut query params (e.g. /?persona=farmer or /?view=upcoming)
+  // Handle PWA Home-Screen shortcut & deep-link query params (e.g. /?persona=farmer, /?view=login, /login)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const pParam = params.get('persona') as Exclude<PersonaId, 'all'> | null
     const vParam = params.get('view') as AppView | null
-    if (pParam && DEFAULT_PROFILE_BY_PERSONA[pParam]) {
+    const path = window.location.pathname.toLowerCase()
+    if (path === '/login' || path === '/signin') {
+      setActiveView('login')
+    } else if (path === '/profile') {
+      setActiveView(localStorage.getItem('schemesense_auth_token') ? 'profile' : 'login')
+    } else if (pParam && DEFAULT_PROFILE_BY_PERSONA[pParam]) {
       setActivePersonaId(pParam)
       setActiveView('portal')
-    } else if (vParam && ['home', 'portal', 'upcoming', 'funds', 'assistant', 'simulator', 'saved', 'analytics'].includes(vParam)) {
-      setActiveView(vParam)
+    } else if (
+      vParam &&
+      ['home', 'portal', 'upcoming', 'funds', 'assistant', 'simulator', 'saved', 'analytics', 'login', 'profile'].includes(vParam)
+    ) {
+      setActiveView(vParam === 'profile' && !localStorage.getItem('schemesense_auth_token') ? 'login' : vParam)
     }
   }, [])
 
@@ -123,10 +137,11 @@ export function App() {
       api.getFundsSummary(),
       api.getBookmarks(profileId),
     ])
-      .then(([healthRes, pRes, sRes, uRes, fRes, bRes]) => {
+      .then(async ([healthRes, pRes, sRes, uRes, fRes, bRes]) => {
         setDbDialect(healthRes.database)
         setNlpEngine(healthRes.nlp_engine)
         setPersonas(pRes.personas)
+        setStates(pRes.states || [])
         setDemoProfiles(pRes.demo_profiles)
         setMyschemeCategories(pRes.myscheme_categories || [])
         setReferencePortals(pRes.reference_portals || [])
@@ -134,6 +149,32 @@ export function App() {
         setUpcomingSchemes(uRes.schemes)
         setTotalAnnualBudgetCr(fRes.total_annual_budget_cr || 0)
         setBookmarks(bRes.bookmarks)
+
+        // Restore authenticated citizen session if token exists
+        const existingToken = localStorage.getItem('schemesense_auth_token')
+        if (existingToken) {
+          try {
+            const meRes = await api.authMe()
+            const u = meRes.user
+            setAuthUser(u)
+            if (u.persona && DEFAULT_PROFILE_BY_PERSONA[u.persona]) {
+              setActivePersonaId(u.persona)
+              setProfilesByPersona((prev) => ({
+                ...prev,
+                [u.persona]: {
+                  ...(DEFAULT_PROFILE_BY_PERSONA[u.persona] || {}),
+                  ...(prev[u.persona] || {}),
+                  ...(u.attributes || {}),
+                },
+              }))
+            }
+            const userBk = await api.getBookmarks(u.id).catch(() => null)
+            if (userBk) setBookmarks(userBk.bookmarks)
+          } catch {
+            localStorage.removeItem('schemesense_auth_token')
+            setAuthUser(null)
+          }
+        }
       })
       .catch((err) => {
         setBootError(err.message || 'Failed to connect to SchemeSense backend')
@@ -201,12 +242,57 @@ export function App() {
     await api
       .saveProfile({
         id: profileId,
-        display_name: `Citizen (${activePersona?.short_label || activePersonaId})`,
+        display_name: authUser?.full_name || `Citizen (${activePersona?.short_label || activePersonaId})`,
         persona: activePersonaId,
         state: currentProfile.state,
         attributes: currentProfile,
       })
       .catch(() => {})
+  }
+
+  const handleAuthSuccess = async (token: string, user: AuthUser) => {
+    localStorage.setItem('schemesense_auth_token', token)
+    setAuthUser(user)
+    if (user.persona && DEFAULT_PROFILE_BY_PERSONA[user.persona]) {
+      setActivePersonaId(user.persona)
+      setProfilesByPersona((prev) => ({
+        ...prev,
+        [user.persona]: {
+          ...(DEFAULT_PROFILE_BY_PERSONA[user.persona] || {}),
+          ...(user.attributes || {}),
+          ...(user.state ? { state: user.state } : {}),
+        },
+      }))
+    }
+    const freshBk = await api.getBookmarks(user.id).catch(() => null)
+    if (freshBk) setBookmarks(freshBk.bookmarks)
+    setActiveView('profile')
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }
+
+  const handleUserUpdated = (updated: AuthUser) => {
+    setAuthUser(updated)
+    if (updated.persona && DEFAULT_PROFILE_BY_PERSONA[updated.persona]) {
+      setActivePersonaId(updated.persona)
+      setProfilesByPersona((prev) => ({
+        ...prev,
+        [updated.persona]: {
+          ...(DEFAULT_PROFILE_BY_PERSONA[updated.persona] || {}),
+          ...(prev[updated.persona] || {}),
+          ...(updated.attributes || {}),
+          ...(updated.state ? { state: updated.state } : {}),
+        },
+      }))
+    }
+  }
+
+  const handleLogout = async () => {
+    localStorage.removeItem('schemesense_auth_token')
+    setAuthUser(null)
+    const guestBk = await api.getBookmarks(guestProfileId).catch(() => null)
+    if (guestBk) setBookmarks(guestBk.bookmarks)
+    setActiveView('home')
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   const handleRunNLP = async (query: string) => {
@@ -368,6 +454,7 @@ export function App() {
           window.scrollTo({ top: 0, behavior: 'auto' })
         }}
         activePersona={activePersona}
+        authUser={authUser}
         savedCount={bookmarks.length}
         compareCount={compareSlugs.length}
         upcomingCount={upcomingSchemes.length}
@@ -375,6 +462,14 @@ export function App() {
         onOpenInstall={handleOpenInstall}
         onOpenVoice={openVoiceGeneral}
         onOpenSwitcher={() => setSwitcherOpen(true)}
+        onOpenLogin={() => {
+          setActiveView('login')
+          window.scrollTo({ top: 0, behavior: 'auto' })
+        }}
+        onOpenProfile={() => {
+          setActiveView(authUser ? 'profile' : 'login')
+          window.scrollTo({ top: 0, behavior: 'auto' })
+        }}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 pb-24 lg:pb-10">
@@ -485,7 +580,38 @@ export function App() {
         )}
 
         {activeView === 'analytics' && <AnalyticsPage />}
+
+        {activeView === 'profile' && authUser && (
+          <ProfilePage
+            user={authUser}
+            personas={personas}
+            states={states}
+            savedCount={bookmarks.length}
+            currentAttributes={currentProfile}
+            onUserUpdated={handleUserUpdated}
+            onLogout={handleLogout}
+            onGoPortal={handleSelectPersona}
+            onGoSaved={() => {
+              setActiveView('saved')
+              window.scrollTo({ top: 0, behavior: 'auto' })
+            }}
+            onOpenVoice={openVoiceGeneral}
+          />
+        )}
       </main>
+
+      {/* Full-Screen Frosted Glassmorphism Citizen Login Page (matches reference UI) */}
+      {activeView === 'login' && (
+        <LoginPage
+          personas={personas}
+          states={states.length > 0 ? states : ['Tamil Nadu', 'Karnataka', 'Maharashtra', 'Punjab', 'Uttar Pradesh', 'Delhi']}
+          onAuthSuccess={handleAuthSuccess}
+          onBack={() => {
+            setActiveView('home')
+            window.scrollTo({ top: 0, behavior: 'auto' })
+          }}
+        />
+      )}
 
       <footer className="hidden lg:block border-t border-slate-200/80 bg-white no-print">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-slate-500">

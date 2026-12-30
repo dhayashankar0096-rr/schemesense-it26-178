@@ -111,3 +111,23 @@ class SchemeFeedback(Base):
     helpful: Mapped[bool] = mapped_column(Boolean, nullable=False)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class UserAccount(Base):
+    __tablename__ = "user_accounts"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    user_id_code: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
+    mobile: Mapped[str | None] = mapped_column(String(24), index=True, nullable=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    persona: Mapped[str] = mapped_column(String(40), index=True, default="student")
+    state: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    preferred_language: Mapped[str] = mapped_column(String(16), default="en")
+    bio: Mapped[str | None] = mapped_column(Text, nullable=True)
+    avatar_color: Mapped[str] = mapped_column(String(20), default="#1D4ED8")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

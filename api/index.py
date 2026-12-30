@@ -13,9 +13,10 @@ os.environ.setdefault("VERCEL", "1")
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.auth_service import seed_demo_accounts  # noqa: E402
 from app.services.db_service import seed_schemes  # noqa: E402
 
-# Ensure tables & all 91 enriched schemes exist even if ASGI lifespan is skipped
+# Ensure tables, 91 enriched schemes & demo login accounts exist even if ASGI lifespan is skipped
 Base.metadata.create_all(bind=engine)
 _db = SessionLocal()
 try:
@@ -23,5 +24,6 @@ try:
 
     if _db.query(Scheme).count() < 90:
         seed_schemes(_db)
+    seed_demo_accounts(_db)
 finally:
     _db.close()

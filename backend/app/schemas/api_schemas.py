@@ -75,3 +75,41 @@ class VoiceConverseRequest(BaseModel):
     language: str = "en"
     profile: dict[str, Any] = Field(default_factory=dict)
     scheme_slug: str | None = None
+
+
+class AuthRegisterRequest(BaseModel):
+    user_id: str = Field(..., min_length=3, max_length=120)
+    full_name: str = Field(..., min_length=2, max_length=120)
+    password: str = Field(..., min_length=6, max_length=128)
+    email: str | None = Field(default=None, max_length=255)
+    mobile: str | None = Field(default=None, max_length=24)
+    persona: str = "student"
+    state: str | None = None
+    preferred_language: str = "en"
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+
+class AuthLoginRequest(BaseModel):
+    user_id: str = Field(..., min_length=3, max_length=120)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class AuthProfileUpdateRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    email: str | None = Field(default=None, max_length=255)
+    mobile: str | None = Field(default=None, max_length=24)
+    persona: str | None = None
+    state: str | None = None
+    preferred_language: str | None = None
+    bio: str | None = Field(default=None, max_length=500)
+    avatar_color: str | None = Field(default=None, max_length=20)
+    attributes: dict[str, Any] | None = None
+
+
+class AuthChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class AuthForgotPasswordRequest(BaseModel):
+    user_id: str = Field(..., min_length=3, max_length=120)
